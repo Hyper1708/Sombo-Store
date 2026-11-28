@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
     <title>Sambo Store Register</title>
-    <link rel="stylesheet" href="css/pos.css?v=d9068121">
+    <link rel="stylesheet" href="css/pos.css?v=f2eaf218">
 </head>
 <body>
     <!-- Login (once per tablet; stays logged in for 30 days) -->
@@ -42,9 +42,14 @@
             </section>
 
             <aside id="bill" class="bill">
+                <!-- Open bills as tabs: a customer on hold keeps their bill while the next is served -->
                 <div class="bill-head">
-                    <h2>Bill</h2>
+                    <div id="bill-tabs" class="bill-tabs"></div>
+                    <button id="btn-new-bill" class="tab-add" type="button">+ New</button>
                     <button id="btn-close-bill" class="btn ghost narrow-only" type="button">Hide</button>
+                </div>
+                <div class="bill-meta">
+                    <button id="btn-buyer" class="buyer-button" type="button"></button>
                     <button id="btn-clear-bill" class="btn ghost" type="button">Clear</button>
                 </div>
                 <div id="bill-lines" class="bill-lines"></div>
@@ -79,6 +84,29 @@
                 <button type="submit" class="btn primary">Add to bill</button>
             </div>
         </form>
+    </dialog>
+
+    <!-- Buyer for the open bill: choose, add or edit -->
+    <dialog id="buyer-dialog" class="tall">
+        <div class="dialog-body">
+            <div class="dialog-head">
+                <h2 id="buyer-dialog-title">Buyer</h2>
+                <button type="button" class="btn ghost" data-close>Close</button>
+            </div>
+            <input type="search" id="buyer-search" placeholder="Search name or phone" autocomplete="off">
+            <div id="buyer-list" class="buyer-list"></div>
+            <div class="buyer-current-actions">
+                <button type="button" id="buyer-walk-in" class="btn ghost">No buyer (walk-in)</button>
+                <button type="button" id="buyer-edit" class="btn ghost">Edit this buyer's name or phone</button>
+            </div>
+            <form id="buyer-form" class="buyer-form">
+                <h3 id="buyer-form-title">New buyer</h3>
+                <label>Name <input id="buyer-name" maxlength="100" autocomplete="off"></label>
+                <label>Phone <input id="buyer-phone" type="tel" maxlength="20" autocomplete="off" placeholder="optional"></label>
+                <p id="buyer-phone-warning" class="warning" hidden></p>
+                <button type="submit" id="buyer-save" class="btn primary">Add buyer</button>
+            </form>
+        </div>
     </dialog>
 
     <!-- Cash payment -->
@@ -180,19 +208,37 @@
         <div class="dialog-body">
             <div class="dialog-head">
                 <h2>Records</h2>
-                <input type="date" id="records-day">
+                <div id="records-period" class="segmented">
+                    <button type="button" data-period="day" class="active">Day</button>
+                    <button type="button" data-period="month">Month</button>
+                    <button type="button" data-period="year">Year</button>
+                </div>
+                <input type="date" id="records-day" aria-label="Day">
+                <select id="records-month" aria-label="Month" hidden></select>
+                <select id="records-year" aria-label="Year" hidden></select>
                 <button type="button" class="btn ghost" data-close>Close</button>
             </div>
+            <h3 id="records-title" class="records-title"></h3>
             <p id="records-warning" class="warning" hidden></p>
             <div id="records-summary" class="tiles"></div>
-            <div class="cash-check">
-                <h3>Cash check</h3>
-                <label>Cash in drawer at opening <input id="records-start" class="money-input" inputmode="numeric" autocomplete="off" placeholder="0"></label>
-                <label>Cash counted now <input id="records-counted" class="money-input" inputmode="numeric" autocomplete="off" placeholder="0"></label>
-                <div id="records-check"></div>
+            <div id="records-day-only">
+                <div class="cash-check">
+                    <h3>Cash check</h3>
+                    <label>Cash in drawer at opening <input id="records-start" class="money-input" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+                    <label>Cash counted now <input id="records-counted" class="money-input" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+                    <div id="records-check"></div>
+                </div>
             </div>
-            <h3>Sales</h3>
-            <div id="records-list"></div>
+            <h3>Buyers</h3>
+            <div id="records-buyers" class="table-box"></div>
+            <div id="records-breakdown-box" hidden>
+                <h3 id="records-breakdown-title">Each day</h3>
+                <div id="records-breakdown" class="table-box"></div>
+            </div>
+            <div id="records-sales-box">
+                <h3>Sales</h3>
+                <div id="records-list"></div>
+            </div>
         </div>
     </dialog>
 
@@ -222,11 +268,12 @@
     <script src="js/utils.js?v=ad210ad2"></script>
     <script src="js/sheet.js?v=577a043b"></script>
     <script src="js/pos-core.js?v=ff66226f"></script>
-    <script src="js/pos-receipt.js?v=b94647a5"></script>
+    <script src="js/pos-receipt.js?v=d2faf95f"></script>
     <script src="js/pos-catalog.js?v=0833cdb9"></script>
-    <script src="js/pos-bill.js?v=e49a3997"></script>
-    <script src="js/pos-pay.js?v=6d73fb11"></script>
-    <script src="js/pos-sales.js?v=4dec9233"></script>
-    <script src="js/pos-app.js?v=98f1b126"></script>
+    <script src="js/pos-bill.js?v=1220328e"></script>
+    <script src="js/pos-buyers.js?v=2ccf6764"></script>
+    <script src="js/pos-pay.js?v=93acad12"></script>
+    <script src="js/pos-sales.js?v=796eff48"></script>
+    <script src="js/pos-app.js?v=ad51d535"></script>
 </body>
 </html>

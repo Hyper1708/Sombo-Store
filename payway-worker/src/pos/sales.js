@@ -15,6 +15,21 @@ export const shopDay = (ms) => new Date(ms + PHNOM_PENH_OFFSET_MS).toISOString()
 
 export const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
+/**
+ * The first and last day of a report period, as "YYYY-MM-DD" strings (they sort like dates).
+ * period: 'day' ("2026-11-28"), 'month' ("2026-11") or 'year' ("2026"). Null if the key is wrong.
+ */
+export function periodRange(period, key) {
+  if (period === 'day') return isDay(key) ? { from: key, to: key } : null;
+  if (period === 'month') return /^\d{4}-(0[1-9]|1[0-2])$/.test(key) ? { from: `${key}-01`, to: `${key}-31` } : null;
+  if (period === 'year') return /^\d{4}$/.test(key) ? { from: `${key}-01-01`, to: `${key}-12-31` } : null;
+  return null;
+}
+
+/** The current period key: "2026-11-28", "2026-11" or "2026". */
+export const currentPeriodKey = (period, now = Date.now()) =>
+  shopDay(now).slice(0, period === 'year' ? 4 : period === 'month' ? 7 : 10);
+
 /** Short code printed on the receipt; the tablet derives the same one from the sale id. */
 export const saleCode = (id) => id.slice(0, 6).toUpperCase();
 
@@ -23,6 +38,25 @@ const whole = (value, min, max) => (Number.isInteger(value) && value >= min && v
 /** One line of plain text: control characters become spaces, then trimmed and capped. */
 export const cleanText = (value, max) =>
   typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
+
+/** Phone numbers keep digits, spaces, + ( ) and -. */
+export const cleanPhone = (value) =>
+  typeof value === 'string' ? value.replace(/[^\d+\s()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20) : '';
+
+/**
+ * The buyer sent with a sale ({ id, name, phone, updatedAt }), or null for a walk-in.
+ * Buyers are made on the tablet and reach the Worker with their sales, so a buyer added
+ * while the internet is down is never lost.
+ */
+export function readBuyer(raw, now = Date.now()) {
+  if (raw == null) return { buyer: null };
+  const id = typeof raw.id === 'string' ? raw.id.toLowerCase() : '';
+  const name = cleanText(raw.name, 100);
+  if (!UUID.test(id) || !name) return { error: 'bad_buyer' };
+  const t = raw.updatedAt;
+  const updatedAt = Number.isInteger(t) && t > 0 && t < now + 10 * 60 * 1000 ? t : now;
+  return { buyer: { id, name, phone: cleanPhone(raw.phone), updatedAt } };
+}
 
 /**
  * Check a sale sent by the tablet and work out its totals.
@@ -60,6 +94,9 @@ export function readSale(raw, now = Date.now()) {
   if (discount === null) return { error: 'bad_discount' };
   const total = subtotal - discount;
 
+  const { buyer, error: buyerError } = readBuyer(raw.buyer, now);
+  if (buyerError) return { error: buyerError };
+
   let cashReceived = null;
   let change = null;
   if (payment === 'cash') {
@@ -81,10 +118,12 @@ export function readSale(raw, now = Date.now()) {
       createdAt,
       savedAt: now,
       payment,
+      buyer,
       items,
       subtotal,
       discount,
       total,
+      discountGiven: discountGiven({ items, discount }),
       cashReceived,
       change,
       status: 'done',
@@ -100,21 +139,4 @@ export function discountGiven(sale) {
     (sum, i) => sum + (i.listPrice != null && i.price < i.listPrice ? (i.listPrice - i.price) * i.qty : 0), 0
   );
   return cuts + sale.discount;
-}
-
-/** Day totals. Cancelled sales are counted on their own and left out of every other total. */
-export function summarize(sales) {
-  const s = { count: 0, total: 0, cash: 0, aba: 0, discounts: 0, cancelledCount: 0, cancelledTotal: 0 };
-  for (const sale of sales) {
-    if (sale.status === 'cancelled') {
-      s.cancelledCount += 1;
-      s.cancelledTotal += sale.total;
-      continue;
-    }
-    s.count += 1;
-    s.total += sale.total;
-    s[sale.payment] += sale.total;
-    s.discounts += discountGiven(sale);
-  }
-  return s;
 }

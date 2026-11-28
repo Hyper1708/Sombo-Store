@@ -1,9 +1,41 @@
-// The bill being rung up. It is saved on the tablet after every change, so a reload
-// or a closed browser doesn't lose it.
+// The bills being rung up, shown as tabs: a customer on the phone can wait in one tab while
+// the next customer is served in another. All open bills are saved on the tablet after every
+// change, so a reload or a closed browser doesn't lose them.
 
-let bill = saved.get('pos-bill', null) || { lines: [], discount: 0 };
+const MAX_BILLS = 10;
 
-const saveBill = () => saved.set('pos-bill', bill);
+let bills = [];
+let bill = null; // the bill in the tab that is open
+
+const newBill = () => {
+    let number = 1;
+    while (bills.some(b => b.number === number)) number += 1;
+    return { key: crypto.randomUUID(), number, lines: [], discount: 0, buyer: null };
+};
+
+const saveBill = () => saved.set('pos-bills', { bills, active: bill.key });
+
+(() => {
+    const kept = saved.get('pos-bills', null);
+    if (kept && Array.isArray(kept.bills) && kept.bills.length) {
+        bills = kept.bills.map(b => ({ buyer: null, discount: 0, lines: [], ...b }));
+        bill = bills.find(b => b.key === kept.active) || bills[0];
+        return;
+    }
+    // A bill left open by the first version of the register (one bill only)
+    const old = saved.get('pos-bill', null);
+    bill = newBill();
+    if (old && Array.isArray(old.lines)) Object.assign(bill, { lines: old.lines, discount: old.discount || 0 });
+    bills = [bill];
+    saveBill();
+    saved.remove('pos-bill');
+})();
+
+const billName = (b) => b.buyer ? b.buyer.name : `Bill ${b.number}`;
+const totalOf = (b) => {
+    const subtotal = b.lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+    return subtotal - Math.min(b.discount, subtotal);
+};
 
 const billSubtotal = () => bill.lines.reduce((sum, line) => sum + line.qty * line.price, 0);
 const billDiscount = () => Math.min(bill.discount, billSubtotal());
@@ -68,7 +100,31 @@ const lineHtml = (line) => `
     </div>
 `;
 
+const renderTabs = () => {
+    document.getElementById('bill-tabs').innerHTML = bills.map(b => `
+        <div class="bill-tab${b === bill ? ' active' : ''}" data-key="${b.key}">
+            <button type="button" class="tab-open">
+                <span class="tab-name">${escapeHtml(billName(b))}</span>
+                <span class="tab-total">${b.lines.length ? money(totalOf(b)) : 'Empty'}</span>
+            </button>
+            <button type="button" class="tab-close" aria-label="Close ${escapeHtml(billName(b))}">×</button>
+        </div>
+    `).join('');
+    document.getElementById('btn-new-bill').disabled = bills.length >= MAX_BILLS;
+    document.querySelector('.bill-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+};
+
+const renderBuyerRow = () => {
+    const button = document.getElementById('btn-buyer');
+    button.innerHTML = bill.buyer
+        ? `<span class="buyer-label">Buyer</span> <strong>${escapeHtml(bill.buyer.name)}</strong>${bill.buyer.phone ? ` <span class="muted">${escapeHtml(bill.buyer.phone)}</span>` : ''}`
+        : '<span class="buyer-label">Buyer</span> <strong>Walk-in</strong> <span class="muted">· tap to choose</span>';
+    button.classList.toggle('chosen', !!bill.buyer);
+};
+
 const renderBill = () => {
+    renderTabs();
+    renderBuyerRow();
     document.getElementById('bill-lines').innerHTML = bill.lines.length
         ? bill.lines.map(lineHtml).join('')
         : '<p class="muted pad">Tap a product to add it.</p>';
@@ -87,8 +143,11 @@ const renderBillTotals = () => {
     document.getElementById('btn-pay-cash').disabled = cantPay;
     document.getElementById('btn-pay-aba').disabled = cantPay;
     document.getElementById('bill-bar').textContent = empty
-        ? 'Bill is empty'
-        : `Bill · ${plainNumber(count)} item${count > 1 ? 's' : ''} · ${money(billTotal())}  ▲`;
+        ? `${billName(bill)} is empty${bills.length > 1 ? ` · ${bills.length} bills open` : ''}  ▲`
+        : `${billName(bill)} · ${plainNumber(count)} item${count > 1 ? 's' : ''} · ${money(billTotal())}  ▲`;
+    // Keep the open tab's total up to date while typing
+    const tabTotal = document.querySelector('.bill-tab.active .tab-total');
+    if (tabTotal) tabTotal.textContent = bill.lines.length ? money(billTotal()) : 'Empty';
 };
 
 /** Update one line after typing, without redrawing the inputs the cashier is typing in. */
@@ -155,15 +214,57 @@ discountInput.addEventListener('focusout', () => {
     renderBillTotals();
 });
 
-const clearBill = () => {
-    bill = { lines: [], discount: 0 };
+// ===== Tabs =====
+
+const showBill = (key) => {
+    bill = bills.find(b => b.key === key) || bills[0];
     saveBill();
     renderBill();
 };
 
+const addBill = () => {
+    if (bills.length >= MAX_BILLS) {
+        showToast(`Up to ${MAX_BILLS} bills can be open. Finish or close one first.`, 4000);
+        return;
+    }
+    const added = newBill();
+    bills.push(added);
+    showBill(added.key);
+};
+
+/** Take a bill off the tabs (always keeps one tab open). */
+const removeBill = (key) => {
+    const index = bills.findIndex(b => b.key === key);
+    if (index === -1) return;
+    const wasOpen = bills[index] === bill;
+    bills.splice(index, 1);
+    if (!bills.length) bills.push(newBill());
+    showBill(wasOpen ? bills[Math.max(0, index - 1)].key : bill.key);
+};
+
+/** After a sale: the paid bill closes and the one before it (a customer on hold) opens. */
+const finishBill = () => removeBill(bill.key);
+
+document.getElementById('btn-new-bill').addEventListener('click', addBill);
+
+document.getElementById('bill-tabs').addEventListener('click', (e) => {
+    const tab = e.target.closest('.bill-tab');
+    if (!tab) return;
+    const target = bills.find(b => b.key === tab.dataset.key);
+    if (e.target.closest('.tab-close')) {
+        if (target.lines.length && !confirm(`Close ${billName(target)}? Its items will be removed.`)) return;
+        removeBill(target.key);
+        return;
+    }
+    showBill(target.key);
+});
+
 document.getElementById('btn-clear-bill').addEventListener('click', () => {
-    if (bill.lines.length && !confirm('Clear this bill?')) return;
-    clearBill();
+    if (bill.lines.length && !confirm(`Remove all items from ${billName(bill)}?`)) return;
+    bill.lines = [];
+    bill.discount = 0;
+    saveBill();
+    renderBill();
 });
 
 // Narrow screens (tablet held upright): the bill slides up over the products

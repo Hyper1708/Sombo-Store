@@ -19,6 +19,7 @@ const showRegister = () => {
         renderCategories();
         renderProducts();
         loadPosProducts();
+        refreshBuyers();
         renderBill();
         setInterval(retryOutbox, OUTBOX_RETRY_MS);
         window.addEventListener('online', retryOutbox);
