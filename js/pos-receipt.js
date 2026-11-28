@@ -29,6 +29,7 @@ const receiptHtml = (sale) => {
             <div class="r-center">Tel: ${escapeHtml(SHOP_PHONE)}</div>
             <div class="r-rule"></div>
             ${rows(shopTime(sale.createdAt), `No. ${escapeHtml(sale.code)}`)}
+            ${sale.buyer ? `<div class="r-buyer">Buyer: ${escapeHtml(sale.buyer.name)}${sale.buyer.phone ? `<br>Tel: ${escapeHtml(sale.buyer.phone)}` : ''}</div>` : ''}
             ${sale.status === 'cancelled' ? '<div class="r-center r-big">*** CANCELLED ***</div>' : ''}
             <div class="r-rule"></div>
             ${items}

@@ -90,11 +90,15 @@ const completeSale = (payment, cashReceived) => {
             productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice
         })),
         discount: billDiscount(),
-        cashReceived
+        cashReceived,
+        // The buyer travels with the sale, so a buyer added offline reaches the records too
+        buyer: bill.buyer
+            ? { id: bill.buyer.id, name: bill.buyer.name, phone: bill.buyer.phone, updatedAt: bill.buyer.updatedAt }
+            : null
     };
-    // Into the outbox (saved on the tablet) before the bill is cleared
+    // Into the outbox (saved on the tablet) before the bill is closed
     queueSale(sale);
-    clearBill();
+    finishBill();
     document.body.classList.remove('bill-open');
     showDone(withTotals(sale));
 };

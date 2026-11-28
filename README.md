@@ -39,11 +39,11 @@ js/                     Plain scripts, loaded in this order from index.html
   store-info.js         Store info modal and map
   app.js                Start-up
   pos-*.js              Shop register, loaded by pos.html: core (API, logins, outbox), receipt,
-                        catalog, bill, pay, sales (today's sales, records), app (start-up)
+                        catalog, bill (tabs), buyers, pay, sales (today's sales, records), app
 images/products/        Product photos (file names come from the sheet)
 payway-worker/          Cloudflare Worker: pricing, PayWay, Telegram
   src/listings/         Telegram listing bot (template check, drafts, publishing)
-  src/pos/              Shop register backend (passwords, sales book, day totals)
+  src/pos/              Shop register backend (passwords, sales book, buyers, records)
 google-apps-script/     Script for the product sheet that lets the bot add rows
 scripts/
   version-assets.mjs    Adds ?v=<hash> to the CSS/JS links in index.html and pos.html
@@ -191,6 +191,14 @@ the day's money can be checked against the records.
 - **Products** come from the same Google Sheet as the website (name, photo, price). Search by
   name or item number. Stock is ignored. Items that aren't in the sheet can be typed by hand
   (**Other item**).
+- **Bill tabs:** several bills can be open at once, like browser tabs. When a buyer puts the
+  shop on hold, tap **+ New** and serve the next person; tap the first tab to go back. Paying a
+  bill closes its tab. Open bills are kept on the tablet, also after a reload.
+- **Buyers:** each bill can have a buyer (name and phone, phone optional). Search saved buyers
+  by name or phone, add a new one, or fix a name or phone. A phone that is already saved (typed
+  as 012… or +855 12…) offers that buyer instead of a duplicate. A bill without a buyer is a
+  walk-in. The buyer is printed on the receipt. Buyers are saved on the tablet and reach the
+  Worker with their sales, so adding one works without internet too.
 - **Prices can be changed** on the bill when a customer bargains, and the bill can get a
   discount. Every change from the sheet price shows up in the records as a discount.
 - **Cash:** type the money received; the register shows the change. **ABA:** the cashier checks
@@ -201,9 +209,11 @@ the day's money can be checked against the records.
   a print-service app installed on the tablet first).
 - **Today's sales:** reprint a receipt or cancel a sale (with a reason). A cancelled sale is
   never erased: it stays in the records, marked cancelled. Only today's sales can be cancelled.
-- **Records** (owner password): any day's total, cash, ABA, number of sales, discounts given
-  and cancelled sales, every sale with its items, and a **cash check**: type the cash that was
-  in the drawer at opening and the cash counted now, and it shows if money is missing or extra.
+- **Records** (owner password), for a **day, month or year**: total, cash, ABA, number of sales,
+  discounts given and cancelled sales, and the **buyers ranked by what they bought** (walk-in
+  sales on their own line). A month also shows each day's total and a year each month's. A day
+  also lists every sale with its items and has a **cash check**: type the cash that was in the
+  drawer at opening and the cash counted now, and it shows if money is missing or extra.
 
 Sales are saved on the tablet first, then sent to the Worker. If the internet drops, the top
 bar shows "waiting to upload" and the sales go up by themselves when it's back. **Don't clear

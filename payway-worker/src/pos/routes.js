@@ -4,12 +4,17 @@
 //   /api/pos/sale    { token, sale }                           → { sale }   (cashier)
 //   /api/pos/cancel  { token, id, reason }                     → { sale }   (cashier, today's sales only)
 //   /api/pos/today   { token }                                 → { day, sales }   (cashier)
-//   /api/pos/report  { token, day: 'YYYY-MM-DD' }              → { day, sales, summary }   (owner)
+//   /api/pos/buyers  { token }                                 → { buyers }   (cashier)
+//   /api/pos/report  { token, period: 'day' | 'month' | 'year', key: '2026-11-28' | '2026-11' | '2026' }
+//                    → { period, key, summary, buyers, breakdown, sales (day only) }   (owner)
+//
+// A sale may carry its buyer ({ id, name, phone, updatedAt }); the buyer is added or updated
+// with it. Records rank buyers by what they bought in the period.
 //
 // Errors come back as { ok: false, error: '<code>' }; the page turns codes into words.
 
 import { passwordFor, issueToken, checkToken } from './auth.js';
-import { readSale, summarize, shopDay, isDay, cleanText } from './sales.js';
+import { readSale, shopDay, periodRange, currentPeriodKey, cleanText } from './sales.js';
 
 const ok = (data) => ({ status: 200, data: { ok: true, ...data } });
 const fail = (status, error) => ({ status, data: { ok: false, error } });
@@ -48,10 +53,23 @@ export async function handlePos(pathname, body, request, env) {
     return ok({ day, sales: await ledger.salesForDay(day) });
   }
 
+  if (pathname === '/api/pos/buyers') {
+    return ok({ buyers: await ledger.buyers() });
+  }
+
   if (pathname === '/api/pos/report') {
-    const day = isDay(body.day) ? body.day : shopDay(Date.now());
-    const sales = await ledger.salesForDay(day);
-    return ok({ day, sales, summary: summarize(sales) });
+    const period = ['day', 'month', 'year'].includes(body.period) ? body.period : 'day';
+    // { day } is what the first version of the page sends
+    let key = body.key ?? body.day;
+    let range = periodRange(period, key);
+    if (!range) {
+      key = currentPeriodKey(period);
+      range = periodRange(period, key);
+    }
+    const groupBy = { day: null, month: 'day', year: 'month' }[period];
+    const report = await ledger.report(range.from, range.to, groupBy);
+    if (period !== 'day') return ok({ period, key, ...report });
+    return ok({ period, key, day: key, ...report, sales: await ledger.salesForDay(key) });
   }
 
   return fail(404, 'not_found');
